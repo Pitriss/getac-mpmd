@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "getac-mpmd"
+version = "0.1.0"
+description = "Userspace sensor and tablet-mode support for Getac MPMD devices"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { file = "LICENSE" }
+authors = [{ name = "Pitriss" }]
+dependencies = []
+
+[project.scripts]
+getac-mpmd = "getac_mpmd.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
