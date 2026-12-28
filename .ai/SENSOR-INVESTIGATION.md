@@ -106,3 +106,33 @@ The first attempt to read devices 0 and 2 returned no samples. A later diagnosti
 - Quaternion devices 0 and 2 need a separate buffer-read investigation.
 - Record the physical posture beside every future measurement.
 - Preserve raw samples as well as decoded values, device metadata, and the exact capture procedure.
+
+## Inclination capture: three physical positions
+
+Capture procedure: .ai/capture-inclination.py
+Raw output: .ai/INCLINATION-MEASUREMENTS.txt
+Date: 2026-12-28
+
+One complete 12-byte sample was received per device and position, despite requesting four samples.
+
+Decoded values, radians:
+
+| Position | X | Y | Z |
+|---|---:|---:|---:|
+| Ordinary laptop | -0.4374798 | -0.9241617 | 4.3671293 |
+| Lid open 180 degrees | -0.0744901 | 0.0317240 | 6.1334751 |
+| Folded-flat tablet | -0.0793222 | 0.0342209 | 6.1314376 |
+
+Angular separation between normalized vectors:
+- Ordinary laptop vs 180-degree: 13.1688 degrees
+- Ordinary laptop vs tablet: 13.1735 degrees
+- 180-degree vs tablet: 0.0511 degrees
+
+IIO devices 6 and 10 returned exactly identical raw readings in all three captures. They have not demonstrated independent posture information.
+
+Conclusion:
+- Inclination readings distinguish ordinary laptop from the two tested flat configurations.
+- They do not distinguish the 180-degree lid-open configuration from folded-flat tablet mode.
+- Do not use these readings alone as the tablet classifier.
+- The capture produced only one sample per device and posture. Treat results as preliminary.
+- Preserve this dataset; do not repeat these measurements without a specific reason.

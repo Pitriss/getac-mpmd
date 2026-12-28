@@ -1,0 +1,34 @@
+Getac V110G3 inclination capture
+Keep the device stationary during each capture.
+
+Set ORDINARY LAPTOP position, then press Enter...
+
+=== ORDINARY LAPTOP position ===
+device6:
+  Received 12 bytes (1 complete scans)
+  sample 1: raw=(-2514252, -5311274, 25098444) rad=(-0.4374798, -0.9241617, 4.3671293)
+device10:
+  Received 12 bytes (1 complete scans)
+  sample 1: raw=(-2514252, -5311274, 25098444) rad=(-0.4374798, -0.9241617, 4.3671293)
+
+Set LID OPEN 180-degree position, then press Enter...
+
+=== LID OPEN 180-degree position ===
+device6:
+  Received 12 bytes (1 complete scans)
+  sample 1: raw=(-428104, 182322, 35249857) rad=(-0.0744901, 0.0317240, 6.1334751)
+device10:
+  Received 12 bytes (1 complete scans)
+  sample 1: raw=(-428104, 182322, 35249857) rad=(-0.0744901, 0.0317240, 6.1334751)
+
+Set FOLDED-FLAT TABLET position, then press Enter...
+
+=== FOLDED-FLAT TABLET position ===
+device6:
+  Received 12 bytes (1 complete scans)
+  sample 1: raw=(-455875, 196672, 35238147) rad=(-0.0793222, 0.0342209, 6.1314376)
+device10:
+  Received 12 bytes (1 complete scans)
+  sample 1: raw=(-455875, 196672, 35238147) rad=(-0.0793222, 0.0342209, 6.1314376)
+
+Capture complete.
