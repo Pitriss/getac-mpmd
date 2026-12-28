@@ -1,0 +1,32 @@
+#include "mpmd/iio_reader.hpp"
+
+#include <iomanip>
+#include <iostream>
+#include <string>
+
+int main(int argc, char** argv) {
+    std::filesystem::path root = "/sys/bus/iio/devices";
+    if (argc == 3 && std::string(argv[1]) == "--sysfs-root") {
+        root = argv[2];
+    } else if (argc != 1) {
+        std::cerr << "Usage: mpmd-sensors [--sysfs-root PATH]\n";
+        return 2;
+    }
+
+    const auto result = mpmd::read_accelerometers(root);
+    std::cout << std::fixed << std::setprecision(6);
+    for (const auto& sensor : result.sensors) {
+        std::cout << sensor.hid_identity << '\n'
+                  << "  sysfs: " << sensor.sysfs_path << '\n'
+                  << "  raw:   " << sensor.raw_x << ", "
+                  << sensor.raw_y << ", " << sensor.raw_z << '\n'
+                  << "  scale: " << sensor.scale << '\n'
+                  << "  m/s2:  " << sensor.acceleration_m_s2.x << ", "
+                  << sensor.acceleration_m_s2.y << ", "
+                  << sensor.acceleration_m_s2.z << '\n';
+    }
+    for (const auto& error : result.errors)
+        std::cerr << "ERROR: " << error << '\n';
+
+    return result.errors.empty() ? 0 : 1;
+}

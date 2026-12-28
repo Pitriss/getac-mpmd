@@ -1,30 +1,45 @@
-# getac-mpmd
+# getac-mpmd C++ orientation core
 
-Userspace sensor and tablet-mode support for Getac MPMD devices.
+This is the first native C++17 implementation milestone. It is deliberately
+limited to the orientation math and calibrated posture matcher. It does not
+touch the existing kernel button driver or the Python sensor-discovery
+prototype.
 
-This project is independent of the `getac-mpmd-dkms` kernel-button driver.
-It does not modify button events, key mappings, ACPI notifications, or DKMS
-configuration.
-
-## Current status
-
-The initial implementation provides read-only discovery and sampling of HID
-accelerometers exposed through Linux IIO. Discovery uses the HID identity in
-the resolved sysfs path, not the dynamically assigned `iio:deviceN` number.
-
-No sensor is yet assumed to be physically mounted in the base or display.
-That mapping must be established through measurements before relative
-orientation or laptop/tablet classification is implemented.
-
-## Development
-
-Requires Python 3.9 or newer. There are no runtime third-party dependencies.
+## Build and test
 
 ```sh
-python3 -m pip install --user .
-getac-mpmd sensors
-getac-mpmd sensors --json
-python3 -m unittest discover -s tests
+sudo apt-get install build-essential cmake
+cmake -S . -B build
+cmake --build build
+ctest --test-dir build --output-on-failure
 ```
 
-The `--sysfs-root` option is intended for tests and development.
+## Current model
+
+A sample is a pair of 3D acceleration vectors, each expressed in the coordinate
+frame of its own sensor. The classifier compares both vectors independently
+against two user-calibrated reference signatures. It reports laptop/tablet
+only when exactly one reference is inside both angular tolerances. An
+intermediate, out-of-range, or ambiguous sample leaves the last confirmed
+state unchanged. A configurable number of consecutive matching samples is
+required before a state transition.
+
+The two vectors are intentionally generic (`first`, `second`). The current
+measurements show repeatable candidate streams, but do not yet prove the
+physical mounting assignment or establish that accelerometers alone uniquely
+resolve every possible combination of hinge inclination and display rotation.
+Do not interpret this classifier as a continuous two-angle estimator.
+
+## Deliberate limitations
+
+* Calibration acquisition and persistence are not included yet.
+* No sysfs/IIO reader or daemon is included yet.
+* No ACPI lid-state reader is included yet.
+* No TDE integration is included.
+* No changes are made to the DKMS/button-driver repository.
+* The physical keyboard and touchpad are outside this project's control and
+  must remain enabled in every posture.
+
+Next milestone: connect stable HID-identity sensor discovery to this core,
+add calibration capture/storage, and validate signatures against the four
+recorded mechanical configurations before assigning physical sensor roles.
