@@ -64,6 +64,45 @@ Observed uses:
 
 Its exact hardware meaning remains unresolved. Current evidence suggests a firmware-controlled display/event handling state. There is no evidence that it enables accelerometers or controls posture classification.
 
+## NBTL tablet-mode flag
+
+The DSDT declares `NBTL` in the EC field at offset `0x1D`. Its position is
+bit 6 of EC register `0x20` (mask `0x40`).
+
+`MPMD.G012` reads `EC0.NBTL` and combines it with `EC0.DEGS` in the returned
+value:
+
+    Local0 = ^^EC0.DEGS
+    Local0 |= (^^EC0.NBTL << 0x08)
+
+No AML callers of `MPMD.G012` were found.
+
+Direct EC reads using the read-only `ec_sys` debug interface produced:
+
+| Physical position | EC[0x20] | NBTL |
+|---|---:|---:|
+| Ordinary laptop | `0x80` | 0 |
+| Display open 180 degrees | `0x80` | 0 |
+| Folded-flat tablet | `0xC0` | 1 |
+
+The same values were confirmed on the default boot configuration, without
+an ACPI OSI override.
+
+The DKMS driver now reads EC register `0x20` through the kernel `ec_read()`
+API and exposes bit `0x40` as a read-only `tablet_mode` sysfs attribute.
+The userspace classifier discovers that attribute by enumerating ACPI device
+directories; it does not depend on a hardcoded ACPI instance name.
+
+The ACPI lid switch reports open in both ordinary laptop and folded-flat
+tablet positions. A closed lid is classified separately as `CLOSED_LAPTOP`;
+with the lid open, `NBTL` distinguishes `LAPTOP` from `TABLET`.
+
+Hardware verification on the Getac V110G3 confirmed `tablet_mode=0` in
+ordinary laptop position and `tablet_mode=1` in the folded-flat tablet
+position. This is the signal used for static posture classification.
+It is independent of `LSEN`; there is no evidence that `LSEN` participates
+in tablet-mode detection.
+
 ## MPMD.G003 brightness error
 `MPMD.G003` reads EC0.BACL and searches BCLL. For `OSYS >= 0x07DC`, it uses index `0x36`; otherwise it uses `0x14`.
 
@@ -83,7 +122,6 @@ A package with 0x15 entries has valid indices 0 through 0x14. The newer branch's
 8. No ACPI override or firmware modification has been applied.
 
 ## Next investigation
-- Compare runtime ACPI lid state in ordinary laptop and folded-flat tablet positions.
 - Establish effective OSYS and accepted Windows `_OSI` strings.
 - Trace `_Q56` and `_Q57` to identify what changes LSEN.
 - Investigate INT33D5 power-button initialization separately.

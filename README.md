@@ -1,9 +1,7 @@
-# getac-mpmd C++ orientation core
+# getac-mpmd
 
-This is the first native C++17 implementation milestone. It is deliberately
-limited to the orientation math and calibrated posture matcher. It does not
-touch the existing kernel button driver or the Python sensor-discovery
-prototype.
+Native C++17 userspace component for static laptop/tablet posture
+classification on Getac hardware.
 
 ## Build and test
 
@@ -14,32 +12,49 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-## Current model
+## Posture detection
 
-A sample is a pair of 3D acceleration vectors, each expressed in the coordinate
-frame of its own sensor. The classifier compares both vectors independently
-against two user-calibrated reference signatures. It reports laptop/tablet
-only when exactly one reference is inside both angular tolerances. An
-intermediate, out-of-range, or ambiguous sample leaves the last confirmed
-state unchanged. A configurable number of consecutive matching samples is
-required before a state transition.
+The classifier uses two independent hardware signals:
 
-The two vectors are intentionally generic (`first`, `second`). The current
-measurements show repeatable candidate streams, but do not yet prove the
-physical mounting assignment or establish that accelerometers alone uniquely
-resolve every possible combination of hinge inclination and display rotation.
-Do not interpret this classifier as a continuous two-angle estimator.
+- ACPI lid state from `/proc/acpi/button/lid/LID0/state`.
+- The kernel driver `tablet_mode` sysfs attribute.
 
-## Deliberate limitations
+The attribute is discovered by enumerating devices under
+`/sys/bus/acpi/devices`; no ACPI instance name is hardcoded. Exactly one
+matching attribute must exist and contain a single `0` or `1`. Missing,
+unreadable, malformed or ambiguous results are treated as unknown.
 
-* Calibration acquisition and persistence are not included yet.
-* No sysfs/IIO reader or daemon is included yet.
-* No ACPI lid-state reader is included yet.
-* No TDE integration is included.
-* No changes are made to the DKMS/button-driver repository.
-* The physical keyboard and touchpad are outside this project's control and
-  must remain enabled in every posture.
+The kernel driver reads EC register `0x20`, bit `0x40` (`NBTL` in the DSDT).
 
-Next milestone: connect stable HID-identity sensor discovery to this core,
-add calibration capture/storage, and validate signatures against the four
-recorded mechanical configurations before assigning physical sensor roles.
+Verified on Getac V110G3:
+
+| Physical position | Lid | `tablet_mode` | Result |
+|---|---|---:|---|
+| Ordinary laptop | Open | 0 | `LAPTOP` |
+| Folded-flat tablet | Open | 1 | `TABLET` |
+
+Classification uses only the final physical position. No movement, folding
+sequence, hinge-angle tracking or display orientation is used.
+
+| Lid state | Tablet flag | Result |
+|---|---|---|
+| Closed | Any | `CLOSED_LAPTOP` |
+| Open | 0 | `LAPTOP` |
+| Open | 1 | `TABLET` |
+| Unknown | Any | `UNAVAILABLE` |
+| Open | Unknown | `UNAVAILABLE` |
+
+A closed lid takes priority over the tablet flag.
+
+## Sensor diagnostics
+
+IIO sensor discovery and reading remain available as diagnostics.
+Accelerometer data is not used by the posture classifier.
+
+## Project boundaries
+
+- No TDE integration is included in this package.
+- Desktop integration belongs in `getac-mpmd-tde`.
+- Kernel EC access and hardware support belong in `getac-mpmd-dkms`.
+- Existing P1/P2 button handling remains unchanged.
+- The physical keyboard and touchpad must remain enabled in every posture.

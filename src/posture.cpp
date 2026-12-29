@@ -1,16 +1,13 @@
 #include "mpmd/posture.hpp"
 
 #include <algorithm>
-#include <cmath>
 #include <cctype>
 #include <fstream>
 #include <string>
+#include <system_error>
+#include <vector>
 
 namespace mpmd {
-
-double tablet_position_angle(const Vec3& pair_a, const Vec3& pair_b) {
-    return angular_distance_deg(pair_a, pair_b);
-}
 
 LidState read_lid_state(const std::filesystem::path& path) {
     std::ifstream input(path);
@@ -22,73 +19,71 @@ LidState read_lid_state(const std::filesystem::path& path) {
         if (marker == std::string::npos) continue;
 
         std::string value = line.substr(marker + 6);
-        value.erase(0, value.find_first_not_of(" \t\r\n"));
-        value.erase(value.find_last_not_of(" \t\r\n") + 1);
+        const auto first = value.find_first_not_of(" \t\r\n");
+        if (first == std::string::npos) return LidState::unknown;
+        value.erase(0, first);
+
+        const auto last = value.find_last_not_of(" \t\r\n");
+        value.erase(last + 1);
 
         std::transform(value.begin(), value.end(), value.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                       [](unsigned char c) {
+                           return static_cast<char>(std::tolower(c));
+                       });
 
         if (value == "open") return LidState::open;
         if (value == "closed") return LidState::closed;
         return LidState::unknown;
     }
+
     return LidState::unknown;
 }
 
-TabletDetector::TabletDetector(TabletCalibration calibration)
-    : calibration_(calibration) {
-    calibration_.confirmations = std::max(1u, calibration_.confirmations);
+TabletModeState read_tablet_mode(const std::filesystem::path& root) {
+    std::error_code ec;
+    std::vector<std::filesystem::path> matches;
+
+    std::filesystem::directory_iterator it(root, ec);
+    if (ec) return TabletModeState::unknown;
+
+    const std::filesystem::directory_iterator end;
+    for (; it != end; it.increment(ec)) {
+        if (ec) return TabletModeState::unknown;
+
+        std::error_code entry_ec;
+        if (!it->is_directory(entry_ec) || entry_ec) continue;
+
+        const auto attribute = it->path() / "tablet_mode";
+        if (std::filesystem::exists(attribute, entry_ec) && !entry_ec)
+            matches.push_back(attribute);
+    }
+
+    if (ec || matches.size() != 1)
+        return TabletModeState::unknown;
+
+    std::ifstream input(matches.front());
+    if (!input) return TabletModeState::unknown;
+
+    std::string value;
+    std::string extra;
+    if (!(input >> value) || (input >> extra))
+        return TabletModeState::unknown;
+
+    if (value == "0") return TabletModeState::laptop;
+    if (value == "1") return TabletModeState::tablet;
+    return TabletModeState::unknown;
 }
 
-bool TabletDetector::update(double angle) {
-    if (!std::isfinite(angle) ||
-        calibration_.enter_tolerance_deg < 0.0 ||
-        calibration_.exit_tolerance_deg < calibration_.enter_tolerance_deg) {
-        pending_.reset();
-        pending_count_ = 0;
-        return current_;
-    }
+DeviceMode determine_mode(LidState lid, TabletModeState tablet_mode) {
+    if (lid == LidState::closed)
+        return DeviceMode::closed_laptop;
 
-    const double error = std::abs(angle - calibration_.reference_angle_deg);
-    std::optional<bool> candidate;
+    if (lid != LidState::open || tablet_mode == TabletModeState::unknown)
+        return DeviceMode::unavailable;
 
-    if (!current_ && error <= calibration_.enter_tolerance_deg)
-        candidate = true;
-    else if (current_ && error > calibration_.exit_tolerance_deg)
-        candidate = false;
-
-    if (!candidate) {
-        pending_.reset();
-        pending_count_ = 0;
-        return current_;
-    }
-
-    if (pending_ != candidate) {
-        pending_ = candidate;
-        pending_count_ = 1;
-    } else {
-        ++pending_count_;
-    }
-
-    if (pending_count_ >= calibration_.confirmations) {
-        current_ = *candidate;
-        pending_.reset();
-        pending_count_ = 0;
-    }
-
-    return current_;
-}
-
-void TabletDetector::reset() {
-    current_ = false;
-    pending_.reset();
-    pending_count_ = 0;
-}
-
-DeviceMode determine_mode(LidState lid, bool tablet_position) {
-    if (lid == LidState::closed) return DeviceMode::closed_laptop;
-    if (lid == LidState::unknown) return DeviceMode::unavailable;
-    return tablet_position ? DeviceMode::tablet : DeviceMode::laptop;
+    return tablet_mode == TabletModeState::tablet
+        ? DeviceMode::tablet
+        : DeviceMode::laptop;
 }
 
 const char* to_string(DeviceMode mode) {

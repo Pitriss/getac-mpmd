@@ -1,55 +1,73 @@
 #include "mpmd/posture.hpp"
 
 #include <cassert>
-#include <cmath>
+#include <filesystem>
+#include <fstream>
+
+namespace {
+
+void write_file(const std::filesystem::path& path, const char* value) {
+    std::ofstream output(path);
+    assert(output);
+    output << value;
+}
+
+}
 
 int main() {
     using namespace mpmd;
+    namespace fs = std::filesystem;
 
-    const Vec3 laptop_a{0.0, -1.0, 0.0};
-    const Vec3 laptop_b{0.0, 0.0, 1.0};
-    const Vec3 tablet_a{0.0, 0.0, -1.0};
-    const Vec3 tablet_b{0.0, 0.0, 1.0};
+    const auto root = fs::temp_directory_path() / "mpmd-posture-test";
+    fs::remove_all(root);
+    fs::create_directories(root / "ACPI0000:00");
 
-    assert(std::abs(tablet_position_angle(laptop_a, laptop_b) - 90.0) < 0.001);
-    assert(std::abs(tablet_position_angle(tablet_a, tablet_b) - 180.0) < 0.001);
+    const auto attribute = root / "ACPI0000:00" / "tablet_mode";
 
-    TabletCalibration calibration;
-    calibration.reference_angle_deg = 180.0;
-    calibration.enter_tolerance_deg = 10.0;
-    calibration.exit_tolerance_deg = 20.0;
-    calibration.confirmations = 3;
+    write_file(attribute, "0\n");
+    assert(read_tablet_mode(root) == TabletModeState::laptop);
 
-    TabletDetector detector(calibration);
-    assert(!detector.is_tablet());
+    write_file(attribute, "1\n");
+    assert(read_tablet_mode(root) == TabletModeState::tablet);
 
-    detector.update(179.0);
-    detector.update(179.0);
-    assert(!detector.is_tablet());
-    detector.update(179.0);
-    assert(detector.is_tablet());
+    write_file(attribute, "2\n");
+    assert(read_tablet_mode(root) == TabletModeState::unknown);
 
-    // Hysteresis: remain in tablet mode inside the wider exit margin.
-    detector.update(160.0);
-    detector.update(160.0);
-    assert(detector.is_tablet());
+    write_file(attribute, "1 extra\n");
+    assert(read_tablet_mode(root) == TabletModeState::unknown);
 
-    // Three consecutive readings outside the exit margin leave tablet mode.
-    detector.update(158.0);
-    detector.update(158.0);
-    assert(detector.is_tablet());
-    detector.update(158.0);
-    assert(!detector.is_tablet());
+    write_file(attribute, "1\n");
+    fs::create_directories(root / "ACPI0001:00");
+    write_file(root / "ACPI0001:00" / "tablet_mode", "0\n");
+    assert(read_tablet_mode(root) == TabletModeState::unknown);
 
-    assert(determine_mode(LidState::open, true) == DeviceMode::tablet);
-    assert(determine_mode(LidState::open, false) == DeviceMode::laptop);
-    assert(determine_mode(LidState::closed, true) == DeviceMode::closed_laptop);
-    assert(determine_mode(LidState::closed, false) == DeviceMode::closed_laptop);
-    assert(determine_mode(LidState::unknown, true) == DeviceMode::unavailable);
-    assert(determine_mode(LidState::unknown, false) == DeviceMode::unavailable);
+    fs::remove_all(root / "ACPI0001:00");
+    fs::remove(attribute);
+    assert(read_tablet_mode(root) == TabletModeState::unknown);
 
-    detector.reset();
-    assert(!detector.is_tablet());
+    const auto lid_file = root / "lid-state";
+    write_file(lid_file, "state:      open\n");
+    assert(read_lid_state(lid_file) == LidState::open);
 
+    write_file(lid_file, "state:      closed\n");
+    assert(read_lid_state(lid_file) == LidState::closed);
+
+    write_file(lid_file, "state:      unknown\n");
+    assert(read_lid_state(lid_file) == LidState::unknown);
+
+    assert(determine_mode(LidState::open, TabletModeState::tablet)
+           == DeviceMode::tablet);
+    assert(determine_mode(LidState::open, TabletModeState::laptop)
+           == DeviceMode::laptop);
+    assert(determine_mode(LidState::closed, TabletModeState::tablet)
+           == DeviceMode::closed_laptop);
+    assert(determine_mode(LidState::closed, TabletModeState::unknown)
+           == DeviceMode::closed_laptop);
+    assert(determine_mode(LidState::unknown, TabletModeState::tablet)
+           == DeviceMode::unavailable);
+    assert(determine_mode(LidState::open, TabletModeState::unknown)
+           == DeviceMode::unavailable);
+
+    fs::remove_all(root);
     return 0;
 }
